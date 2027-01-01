@@ -42,3 +42,8 @@ button.primary{background:var(--accent);color:var(--on);border-color:var(--accen
 .regles{margin:0;padding-left:18px;font-size:.88rem;line-height:1.55}.pied{font-size:.78rem;color:var(--muted);margin:0}details.coller{font-size:.84rem;color:var(--muted)}details.coller summary{min-height:36px;cursor:pointer}
 .empty{color:var(--muted);margin:4px 0;font-size:.86rem}
 @media(max-width:520px){.row{grid-template-columns:minmax(0,7.6em) minmax(0,1fr) 7em}.bar .btns button{padding-inline:9px;font-size:.88rem}}
+
+.schema{display:block;width:100%;height:auto;max-height:62vh;margin:8px 0}.schema text{fill:var(--muted)}
+.choix{display:flex;gap:8px;align-items:center}.choix select{flex:1;min-width:0;max-width:220px;min-height:44px}.choix button{min-width:44px;min-height:44px;font-size:1.3rem}.etatc{font-weight:600;margin:8px 0 0}
+.vign{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}.vign button{display:flex;flex-direction:column;text-align:left;padding:8px;min-width:0}.vign button[aria-pressed=true]{border-color:var(--accent);border-width:2px;padding:7px}.vign .schema{height:96px;margin:0 0 6px}.vign small{font-size:.78rem}
+.sw.trait{border-radius:0;height:2px;width:14px;background:var(--fg)}.sw.croix{background:none;width:auto;height:auto;color:var(--critf)}.sw.croix::before{content:"×";font-style:normal;font-weight:700}

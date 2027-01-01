@@ -1,5 +1,5 @@
 // Appli des superviseurs. Organisation et fonctionnement repris de Tam Tam PF (même modèle que PAAF) :
-// mot de passe d'équipe, fichier chiffré lu en ligne, bouton Actualiser, dernière copie gardée, filtres, onglets, export.
+// code d'accès, fichier chiffré lu en ligne, bouton Actualiser, dernière copie gardée, filtres, onglets, export.
 {
 const $ = i => document.getElementById(i), P = globalThis.PECS, URLD = globalThis.PECS_CONFIG.urlDonnees.trim();
 const som = (a, f) => a.reduce((s, x) => s + (f ? f(x) : x), 0), pc = (a, b) => b ? 100 * a / b : 0, h = s => String(s ?? "").replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
@@ -13,17 +13,17 @@ const dt = (j, o = { day: "numeric", month: "short" }) => new Date(Date.parse(D.
 const jusqua = (o, j) => som(Object.entries(o).filter(([k]) => +k <= j), e => e[1]), jq = o => jusqua(o, S.d);
 
 // ---------- Ouverture
-function entree(msg = "") { $("tableau").hidden = true; $("ecran-mdp").hidden = false; $("err").textContent = msg; $("choisir").hidden = !!URLD;
-  const c = lire("pecs-fichier"); $("ouvrir").hidden = !c && !URLD; $("quoi").textContent = "Tableau de bord de la collecte. Entrez le mot de passe de l'équipe" + (URLD || c ? "." : ", puis choisissez le fichier reçu."); }
+function entree(msg = "") { $("tableau").hidden = true; $("ecran-mdp").hidden = false; $("err").textContent = msg; $("choisir").hidden = !!URLD && !/^https?:/.test(URLD); // secours dans l'APK et le fichier HTML : ouvrir un fichier reçu
+  const c = lire("pecs-fichier"); $("ouvrir").hidden = !c && !URLD; $("quoi").textContent = "Tableau de bord de la collecte. Entrez votre code d'accès" + (URLD || c ? "." : ", puis choisissez le fichier reçu."); }
 async function dechiffrer(t, mdp, hc) {
   if (!P.estFichierPecs(t)) return entree("Ce fichier n'est pas un fichier PECS. Choisissez « donnees.enc ».");
   if (!globalThis.crypto?.subtle || !globalThis.DecompressionStream) return entree("Cet appareil est trop ancien pour lire les données. Mettez à jour Chrome et Android System WebView.");
-  let d; try { d = await P.dechiffrer(t, mdp); } catch { ecrire("pecs-mdp", null); mdpSession = null; return entree("Mot de passe incorrect, ou fichier abîmé."); }
+  let d; try { d = await P.dechiffrer(t, mdp); } catch { ecrire("pecs-mdp", null); mdpSession = null; return entree("Code incorrect ou remplacé. Vérifiez-le, puis demandez le code actuel à CODHOD."); }
   const ancien = D && !D.demo && d.genere < D.genere; mdpSession = mdp; ecrire("pecs-fichier", t); if ($("retenir").checked || lire("pecs-mdp")) ecrire("pecs-mdp", mdp);
   montrer(d, [hc ? "Pas de connexion : dernière copie enregistrée." : "", ancien ? "Attention : ce fichier est plus ancien que le précédent." : ""]);
 }
 async function ouvrir() {
-  const mdp = $("mdp").value.trim() || mdpSession || lire("pecs-mdp"); if (!mdp) return entree("Entrez le mot de passe.");
+  const mdp = $("mdp").value.trim() || mdpSession || lire("pecs-mdp"); if (!mdp) return entree("Entrez votre code d'accès.");
   let t = lire("pecs-fichier"), hc = false; $("err").textContent = "Chargement des données…"; $("act").disabled = true;
   try {
     if (URLD) try { const r = await fetch(URLD + (URLD.includes("?") ? "&" : "?") + "t=" + Date.now(), { cache: "no-store" }); if (!r.ok) throw 0; const n = await r.text(); if (!P.estFichierPecs(n)) throw 0; t = n; } catch { hc = true; }
@@ -32,7 +32,7 @@ async function ouvrir() {
   } finally { $("act").disabled = false; }
 }
 $("fm").onsubmit = e => { e.preventDefault(); ouvrir(); };
-$("choisir").onclick = () => { if (!$("mdp").value.trim() && !mdpSession && !lire("pecs-mdp")) return entree("Entrez d'abord le mot de passe."); $("fichier").click(); };
+$("choisir").onclick = () => { if (!$("mdp").value.trim() && !mdpSession && !lire("pecs-mdp")) return entree("Entrez d'abord votre code d'accès."); $("fichier").click(); };
 $("fichier").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (f) dechiffrer(await f.text(), $("mdp").value.trim() || mdpSession || lire("pecs-mdp")); };
 $("act").onclick = () => D.demo ? entree() : URLD ? ouvrir() : $("fichier").click();
 $("verrou").onclick = () => { ecrire("pecs-mdp", null); if (URLD) ecrire("pecs-fichier", null); mdpSession = null; D = null; $("mdp").value = ""; $("m").innerHTML = ""; entree(); };
@@ -48,6 +48,7 @@ function montrer(d, notes = []) {
   G.forEach(g => g.h = H.filter(x => x.g === g)); S.d = d.jour; S.js = "o";
   if (!G.some(g => g.p === S.p)) S.p = ""; if (!G.some(g => g.t === S.t)) S.t = ""; if (!G.some(g => g.mil === S.m)) S.m = ""; $("mil").parentElement.hidden = !G.some(g => g.mil);
   const retard = d.fictif ? 0 : Math.floor((Date.now() - Date.parse(d.debut)) / 864e5) + 1 - d.jour;
+  const a = d.acces; $("vue").textContent = !a ? "" : a.type === "sup" ? `Accès superviseur ${a.id} : ${a.equipes.length > 1 ? "équipes" : "équipe"} ${a.equipes.join(", ")}` : `Accès ${a.type === "hki" ? "HKI" : "CODHOD"} : vue d'ensemble`; $("vue").hidden = !a;
   $("titre").textContent = "Suivi de la collecte " + d.titre; $("act").textContent = URLD || d.demo ? "↻ Actualiser" : "Nouveau fichier";
   const long = { dateStyle: "long", timeStyle: "short" }; $("maj").textContent = `Base de HKI jusqu'au ${dt(d.jour, { day: "numeric", month: "long", year: "numeric" })}, préparée le ${new Date(d.genere).toLocaleString("fr-FR", long)}`;
   D.note = [...notes, retard > 1 && d.jour < d.jours ? `Les données ont ${retard} jours de retard : la base du jour n'est pas encore arrivée.` : "", d.trous.length ? "Aucune fiche reçue pour : " + d.trous.map(x => dt(P_jour(x))).join(", ") + "." : ""].filter(Boolean);

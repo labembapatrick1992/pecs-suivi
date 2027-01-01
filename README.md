@@ -1,6 +1,6 @@
 # Suivi PECS
 
-Appli web de suivi de collecte. Elle s'ouvre avec le mot de passe de l'équipe.
+Appli web de suivi de collecte. Chacun l'ouvre avec son code d'accès, qui ne montre que ses données.
 
 **Adresse :** https://labembapatrick1992.github.io/pecs-suivi/
 
@@ -15,6 +15,6 @@ Appli web de suivi de collecte. Elle s'ouvre avec le mot de passe de l'équipe.
 
 ## Ce dépôt est public
 
-- Ne jamais y mettre autre chose que `donnees.enc` : ni Excel, ni rapport Word, ni KML, ni carte, ni `pecs-reglages.json`, ni mot de passe.
-- Un fichier remplacé ou supprimé reste dans l'historique. Les anciens `donnees.enc` restent donc téléchargeables et lisibles avec le mot de passe de leur époque.
+- Ne jamais y mettre autre chose que `donnees.enc` : ni Excel, ni rapport Word, ni KML, ni carte, ni `pecs-reglages.json`, ni code d'accès.
+- Un fichier remplacé ou supprimé reste dans l'historique. Les anciens `donnees.enc` restent donc téléchargeables et lisibles avec les codes de leur époque.
 - En cas d'envoi par erreur, remettre tout de suite le dépôt en privé. Supprimer le fichier ne suffit pas.

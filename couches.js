@@ -16,18 +16,25 @@ P.geoCarte = c => !c || !c.points.length ? null : [c.zones.flat().map(q => [q.bo
 P.lireGeo = g => { const d = L => { const r = []; for (let i = 0; i < L.length; i += 2) r.push([L[i] / 1e5, L[i + 1] / 1e5]); return r; }; return { polygones: g[0].map(a => ({ bord: d(a[0]), trous: a.slice(1).map(d) })), dedans: d(g[1]), dehors: d(g[2]) }; };
 P.avecPositions = (appli, carte, cle) => ({ ...appli, ...(cle ? { fond: cle } : {}), grappes: appli.grappes.map(g => [...g.slice(0, 31), g[28] ? P.geoCarte(carte(g[0])) : null]) });
 
-const CHOIX = { fond: "", limite: true, dedans: true, dehors: true };
+// Une clé collée peut contenir des espaces, des guillemets ou « token= ».
+P.nettoyerCle = t => String(t ?? "").replace(/[\s"'«»\u200b]/g, "").replace(/^.*token=/i, "");
+// Cherche pourquoi un fond ne s'affiche pas : connexion, clé refusée ou droit manquant.
+P.raisonFond = async url => { let r, t; try { r = await fetch(url, { cache: "no-store" }); t = await r.text(); } catch { return "le service ne répond pas. Vérifiez la connexion à internet, puis un éventuel blocage de arcgis.com ou openstreetmap.org"; }
+  let c = r.ok ? 0 : r.status; try { c = JSON.parse(t).error?.code ?? c; } catch {} return c === 498 || c === 499 || c === 401 ? "Esri refuse la clé (incorrecte ou expirée). Collez à nouveau la clé complète" : c === 403 ? "la clé n'a pas le droit d'utiliser ce fond, ou elle est limitée à un autre site. Vérifiez ses privilèges et laissez « Referrers » vide" : c ? `le service répond par l'erreur ${c}. Réessayez plus tard` : "l'image reçue n'est pas lisible. Réessayez"; };
+// fond null : pas encore choisi, le premier fond disponible est affiché
+const CHOIX = { fond: null, limite: true, dedans: true, dehors: true };
+let tour = 0;
 const STYLE = `.cc{position:relative;height:min(62vh,520px);overflow:hidden;background:#f4f1f5;border:1px solid #c9c2ce;border-radius:8px;touch-action:none;cursor:grab;color:#191919}.cc img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;user-select:none;pointer-events:none}.cc canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .ccz{position:absolute;right:8px;top:8px;display:grid;gap:6px}.ccz button{width:44px;min-height:44px;padding:0;font-size:20px;background:#fff;color:#191919;border:1px solid #8893a1;border-radius:6px}.ccr{position:absolute;right:0;bottom:0;max-width:100%;background:#ffffffe0;font-size:11px;line-height:1.35;padding:2px 6px}.ccr a{color:inherit}.cce{position:absolute;left:10px;bottom:30px;background:#ffffffe0;font-size:12px;padding:1px 6px;border-bottom:3px solid #191919}
 .ccl{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;margin:8px 0;border:0;padding:0}.ccl label{display:inline-flex;gap:7px;align-items:center;min-height:36px;margin:0;font-size:.95rem;color:inherit}.ccl input{width:18px;height:18px;min-height:0;margin:0}.ccl select{width:auto;min-height:40px}.ccm{font-size:.88rem;margin:6px 0}`;
 // c : { polygones, dedans, dehors } ; o : { cle, web, nom, aide }
 P.carteCouches = (el, c, o = {}) => {
-  const F = P.fondsCarte(o.cle, o.web), ch = CHOIX; if (!F[ch.fond] && ch.fond) ch.fond = ""; el.carteFin?.();
+  const F = P.fondsCarte(o.cle, o.web), ch = CHOIX; if (o.fond) ch.fond = o.fond; if (ch.fond == null || ch.fond && !F[ch.fond]) ch.fond = F.satellite ? "satellite" : F.rues ? "rues" : null; el.carteFin?.();
   el.innerHTML = `<style>${STYLE}</style><div class="ccl"><label>Fond <select data-l="fond"><option value="">Aucun</option>${[["satellite", "Satellite"], ["rues", "Rues"]].map(([k, n]) => `<option value="${k}"${F[k] ? "" : " disabled"}${k === ch.fond ? " selected" : ""}>${n}${F[k] ? "" : " (clé à ajouter)"}</option>`).join("")}</select></label>${[["limite", "Limite"], ["dedans", c.polygones.length ? "Ménages dans les limites" : "Ménages"], ["dehors", "Ménages dehors"]].filter(([k]) => c.polygones.length || k === "dedans").map(([k, n]) => `<label><input type="checkbox" data-l="${k}"${ch[k] ? " checked" : ""}>${n}</label>`).join("")}</div>
   <div class="cc" tabindex="0" role="application" aria-label="Carte de la grappe ${esc(o.nom)}. ${c.dedans.length} ménages dans les limites, ${c.dehors.length} dehors. Flèches pour déplacer, plus et moins pour zoomer."><div data-f></div><canvas></canvas><span class="cce"></span><div class="ccz"><button type="button" data-z="1" aria-label="Zoomer">+</button><button type="button" data-z="-1" aria-label="Dézoomer">−</button><button type="button" data-z="0" aria-label="Revoir toute la grappe">⤢</button></div><div class="ccr"></div></div><p class="ccm" role="status"></p>`;
   const B = el.querySelector(".cc"), fd = B.querySelector("[data-f]"), cv = B.querySelector("canvas"), x = cv.getContext("2d"), msg = el.querySelector(".ccm"), T = new Map();
   const pol = c.polygones.map(q => [q.bord, ...q.trous].map(a => a.map(p => monde(...p)))), pts = { dedans: c.dedans.map(p => monde(...p)), dehors: c.dehors.map(p => monde(...p)) };
-  let W = 0, H = 0, v = null, rate = 0, recu = 0, img = 0;
+  let W = 0, H = 0, v = null, rate = 0, recu = 0, img = 0, raison = "", essai = 0;
   const S = () => 256 * 2 ** v.z;
   // Cadre : la limite et les points, sans les 2 % les plus éloignés (erreurs de GPS).
   const cadre = () => { const q = [...pts.dedans, ...pts.dehors], tri = i => q.map(p => p[i]).sort((a, b) => a - b), k = Math.floor(q.length * .02), X = tri(0), Y = tri(1), L = [...pol.flat(2), ...(q.length ? [[X[k], Y[k]], [X[q.length - 1 - k], Y[q.length - 1 - k]]] : [])], a = L.map(p => p[0]), b = L.map(p => p[1]), m = [Math.min(...a), Math.max(...a), Math.min(...b), Math.max(...b)];
@@ -36,10 +43,10 @@ P.carteCouches = (el, c, o = {}) => {
   const fond = () => { const f = F[ch.fond], vus = new Set(); if (f) {
       const dz = Math.log2(f.t / 256), z = Math.max(0, Math.min(f.max, Math.round(v.z - dz))), n = 2 ** z, c0 = S() / n, [x0, y0] = [(v.x - W / 2 / S()) * n, (v.y - H / 2 / S()) * n], [x1, y1] = [(v.x + W / 2 / S()) * n, (v.y + H / 2 / S()) * n];
       for (let i = Math.floor(x0); i <= x1; i++) for (let j = Math.max(0, Math.floor(y0)); j <= y1 && j < n; j++) { const k = [ch.fond, z, i, j].join("/"); vus.add(k); let t = T.get(k);
-        if (!t) { t = new Image(); t.alt = ""; t.draggable = false; t.referrerPolicy = "strict-origin-when-cross-origin"; t.style.visibility = "hidden"; t.onload = () => { recu++; t.style.visibility = ""; etat(); }; t.onerror = () => { rate++; etat(); }; t.src = f.url(z, ((i % n) + n) % n, j); T.set(k, t); fd.append(t); }
+        if (!t) { t = new Image(); t.alt = ""; t.draggable = false; t.referrerPolicy = "strict-origin-when-cross-origin"; t.style.visibility = "hidden"; t.onload = () => { recu++; t.style.visibility = ""; etat(); }; t.onerror = () => { rate++; if (!essai) { const n = essai = ++tour; P.raisonFond(t.src).then(x => { if (essai === n) { raison = x; etat(); } }); } etat(); }; t.src = f.url(z, ((i % n) + n) % n, j); T.set(k, t); fd.append(t); }
         t.style.width = t.style.height = f.t + "px"; t.style.transform = `translate(${(i - v.x * n) * c0 + W / 2}px,${(j - v.y * n) * c0 + H / 2}px) scale(${(c0 + .5) / f.t})`; } }
     for (const [k, t] of T) if (!vus.has(k)) { t.onload = t.onerror = null; t.remove(); T.delete(k); } B.querySelector(".ccr").innerHTML = f ? f.credit : ""; };
-  const etat = () => { msg.textContent = ch.fond && rate && !recu ? "Le fond ne s'affiche pas : pas de connexion, ou clé refusée. La limite et les ménages restent visibles." : !ch.fond ? o.aide ?? "" : ""; };
+  const etat = () => { msg.textContent = ch.fond && rate && !recu ? raison ? `▲ Le fond ne s'affiche pas : ${raison}. La limite et les ménages restent visibles.` : "Le fond ne s'affiche pas. Recherche de la cause…" : !ch.fond ? o.aide ?? "" : ""; };
   const dessin = () => { const r = devicePixelRatio || 1; if (cv.width !== Math.round(W * r) || cv.height !== Math.round(H * r)) { cv.width = Math.round(W * r); cv.height = Math.round(H * r); } x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, W, H);
     if (ch.limite && pol.length) { x.beginPath(); for (const a of pol.flat()) { a.forEach((p, i) => x[i ? "lineTo" : "moveTo"](...ecran(p))); x.closePath(); } x.lineJoin = "round"; x.strokeStyle = "#fff"; x.lineWidth = 6; x.stroke(); x.strokeStyle = "#804494"; x.lineWidth = 3; x.stroke(); }
     const ray = Math.max(3, Math.min(6, v.z - 11)); if (ch.dedans) for (const p of pts.dedans) { const [a, b] = ecran(p); x.beginPath(); x.arc(a, b, ray, 0, TAU); x.fillStyle = pol.length ? "#804494" : "#5c5c5c"; x.fill(); x.strokeStyle = "#fff"; x.lineWidth = 1.5; x.stroke(); }
@@ -55,7 +62,7 @@ P.carteCouches = (el, c, o = {}) => {
   B.addEventListener("wheel", e => { if (!e.ctrlKey && document.activeElement !== B) return; e.preventDefault(); zoomer(-Math.sign(e.deltaY) * .5, ...pos(e)); }, { passive: false }); // molette : après un clic sur la carte
   B.onkeydown = e => { const d = { ArrowLeft: [-60, 0], ArrowRight: [60, 0], ArrowUp: [0, -60], ArrowDown: [0, 60] }[e.key]; if (d) { v.x += d[0] / S(); v.y += d[1] / S(); rendre(); } else if (e.key === "+" || e.key === "=") zoomer(1); else if (e.key === "-") zoomer(-1); else return; e.preventDefault(); };
   B.querySelector(".ccz").onclick = e => { const z = e.target.dataset.z; if (z == null) return; if (z === "0") { cadre(); rendre(); } else zoomer(+z); };
-  el.querySelector(".ccl").onchange = e => { const k = e.target.dataset.l; ch[k] = k === "fond" ? e.target.value : e.target.checked; rate = recu = 0; etat(); rendre(); e.stopPropagation(); };
+  el.querySelector(".ccl").onchange = e => { const k = e.target.dataset.l; ch[k] = k === "fond" ? e.target.value : e.target.checked; rate = recu = essai = 0; raison = ""; etat(); rendre(); e.stopPropagation(); };
   const ro = new ResizeObserver(() => { const w = B.clientWidth, t = B.clientHeight; if (!w || w === W && t === H) return; W = w; H = t; if (!v) cadre(); rendre(); }); ro.observe(B); el.carteFin = () => ro.disconnect(); etat();
 };
 }

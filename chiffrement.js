@@ -30,7 +30,8 @@ P.extraireEquipes = (d, equipes, acces) => {
   const e = i => { if (i < 0) return -1; if (!ei.has(i)) { ei.set(i, E.length); E.push(d.enqueteurs[i]); } return ei.get(i); };
   d.enqueteurs.forEach((x, i) => { if (T.has(String(x[1]))) e(i); });
   const garder = L => (L ?? []).filter(x => gi.has(x[0])).map(x => [gi.get(x[0]), e(x[1]), ...x.slice(2)]);
-  return { ...d, acces, grappes: G, menages: garder(d.menages), revisites: garder(d.revisites), journal: d.journal.filter(j => j[1] >= 0 ? gi.has(j[1]) : j[2] >= 0 && T.has(String(d.enqueteurs[j[2]][1]))).map(j => [j[0], j[1] >= 0 ? gi.get(j[1]) : -1, e(j[2]), ...j.slice(3)]), enqueteurs: E };
+  const { couv, ...base } = d; // la couverture provisoire est réservée à HKI et CODHOD
+  return { ...base, acces, grappes: G, menages: garder(d.menages), denQ: garder(d.denQ), revisites: garder(d.revisites), journal: d.journal.filter(j => j[1] >= 0 ? gi.has(j[1]) : j[2] >= 0 && T.has(String(d.enqueteurs[j[2]][1]))).map(j => [j[0], j[1] >= 0 ? gi.get(j[1]) : -1, e(j[2]), ...j.slice(3)]), enqueteurs: E };
 };
 P.estFichierPecs = t => { try { return /^pecs-enc-[12]$/.test(JSON.parse(t).format); } catch { return false; } };
 P.dechiffrer = async (texte, mdp) => {
